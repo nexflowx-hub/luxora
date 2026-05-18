@@ -1,0 +1,112 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Category {
+  id          String     @id @default(cuid())
+  name        String
+  slug        String     @unique
+  description String?
+  image       String?
+  icon        String?
+  parentId    String?
+  parent      Category?  @relation("CategoryHierarchy", fields: [parentId], references: [id])
+  children    Category[] @relation("CategoryHierarchy")
+  products    Product[]
+  order       Int        @default(0)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+}
+
+model Product {
+  id           String      @id @default(cuid())
+  name         String
+  slug         String      @unique
+  description  String
+  price        Float
+  compareAtPrice Float?
+  images       String      // JSON array of image URLs
+  categoryId   String
+  category     Category    @relation(fields: [categoryId], references: [id])
+  gender       String      // men, women, unisex
+  featured     Boolean     @default(false)
+  bestSeller   Boolean     @default(false)
+  newArrival   Boolean     @default(false)
+  stock        Int         @default(100)
+  sku          String      @unique
+  material     String?
+  colors       String?     // JSON array of available colors
+  sizes        String?     // JSON array of available sizes
+  rating       Float       @default(4.5)
+  reviewCount  Int         @default(0)
+  order        Int         @default(0)
+  cartItems    CartItem[]
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+}
+
+model Cart {
+  id        String     @id @default(cuid())
+  sessionId String     @unique
+  items     CartItem[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+}
+
+model CartItem {
+  id        String   @id @default(cuid())
+  cartId    String
+  cart      Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id])
+  quantity  Int      @default(1)
+  color     String?
+  size      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Order {
+  id             String      @id @default(cuid())
+  email          String
+  firstName      String
+  lastName       String
+  address        String
+  city           String
+  country        String
+  postalCode     String
+  phone          String?
+  items          OrderItem[]
+  subtotal       Float
+  shipping       Float
+  total          Float
+  status         String      @default("pending") // pending, paid, shipped, delivered, cancelled
+  stripeSessionId String?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+}
+
+model OrderItem {
+  id        String   @id @default(cuid())
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId String
+  productName String
+  productImage String
+  quantity  Int
+  price     Float
+  color     String?
+  size      String?
+  createdAt DateTime @default(now())
+}
+
+model Newsletter {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  createdAt DateTime @default(now())
+}
