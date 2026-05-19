@@ -25,6 +25,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Separator } from '@/components/ui/separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ProductCard from './ProductCard';
+import { atlasApi, type AtlasProduct } from '@/lib/atlas';
 
 // ─── Helper ────────────────────────────────────────────────────────────────
 
@@ -36,57 +37,6 @@ const getLocalizedText = (jsonStr: string, lang: string): string => {
     return jsonStr;
   }
 };
-
-// ─── Types ─────────────────────────────────────────────────────────────────
-
-interface ProductData {
-  id: string;
-  name: string;
-  slug: string;
-  description: string;
-  price: number;
-  compareAtPrice: number | null;
-  images: string;
-  categoryId: string;
-  category: {
-    id: string;
-    name: string;
-    slug: string;
-    image: string | null;
-    description: string | null;
-  };
-  gender: string;
-  featured: boolean;
-  bestSeller: boolean;
-  newArrival: boolean;
-  stock: number;
-  sku: string;
-  material: string | null;
-  colors: string | null;
-  sizes: string | null;
-  rating: number;
-  reviewCount: number;
-}
-
-interface RelatedProductData {
-  id: string;
-  name: string;
-  slug: string;
-  price: number;
-  compareAtPrice: number | null;
-  images: string;
-  rating: number;
-  reviewCount: number;
-  gender: string;
-  featured: boolean;
-  bestSeller: boolean;
-  newArrival: boolean;
-  category: {
-    id: string;
-    name: string;
-    slug: string;
-  };
-}
 
 // ─── Category key map ──────────────────────────────────────────────────────
 
@@ -106,8 +56,8 @@ export default function ProductDetailPage() {
   const { language, currentProductSlug, navigateTo, addToCart, openCart } = useStore();
   const t = getTranslation(language);
 
-  const [product, setProduct] = useState<ProductData | null>(null);
-  const [relatedProducts, setRelatedProducts] = useState<RelatedProductData[]>([]);
+  const [product, setProduct] = useState<AtlasProduct | null>(null);
+  const [relatedProducts, setRelatedProducts] = useState<AtlasProduct[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [mainImageIndex, setMainImageIndex] = useState(0);
   const [selectedColor, setSelectedColor] = useState<string | null>(null);
@@ -115,43 +65,56 @@ export default function ProductDetailPage() {
   const [quantity, setQuantity] = useState(1);
   const [isWishlisted, setIsWishlisted] = useState(false);
 
-  // Parse product data
-  const images = product ? (() => {
-    try { return JSON.parse(product.images); } catch { return [product.images]; }
-  })() : [];
-
-  const colors = product?.colors ? (() => {
-    try { return JSON.parse(product.colors); } catch { return []; }
-  })() : [];
-
-  const sizes = product?.sizes ? (() => {
-    try { return JSON.parse(product.sizes); } catch { return []; }
-  })() : [];
+  // Derive values from AtlasProduct
+  const images = product?.images ?? [];
+  const colors = product?.metadata?.colors ?? [];
+  const sizes = product?.metadata?.sizes ?? [];
+  const tags = product?.metadata?.tags ?? [];
 
   const displayName = product ? getLocalizedText(product.name, language) : '';
   const description = product ? getLocalizedText(product.description, language) : '';
-  const categoryName = product?.category ? getLocalizedText(product.category.name, language) : '';
+  const categoryName = product?.category ?? '';
   const discount = product?.compareAtPrice
-    ? calculateDiscount(product.price, product.compareAtPrice)
+    ? calculateDiscount(product.priceEur, product.compareAtPrice)
     : 0;
 
-  // Fetch product data
+  const rating = product?.metadata?.rating ?? 0;
+  const reviewCount = product?.metadata?.reviewCount ?? 0;
+  const stock = product?.metadata?.stock ?? 0;
+  const sku = product?.metadata?.sku ?? '';
+  const material = product?.metadata?.material ?? null;
+  const gender = product?.gender ?? 'unisex';
+  const isNewArrival = product?.metadata?.newArrival ?? tags.includes('new-arrival');
+
+  // Fetch product data from Atlas API
   useEffect(() => {
     if (!currentProductSlug) return;
 
     const fetchProduct = async () => {
       setIsLoading(true);
       try {
-        const response = await fetch(`/api/products/${currentProductSlug}`);
-        if (response.ok) {
-          const data = await response.json();
-          setProduct(data.product);
-          setRelatedProducts(data.relatedProducts || []);
-          setMainImageIndex(0);
-          setSelectedColor(null);
-          setSelectedSize(null);
-          setQuantity(1);
+        // Fetch the product by slug
+        const data = await atlasApi.getProductBySlug(currentProductSlug);
+        if (data) {
+          setProduct(data);
+
+          // Fetch related products from the same category
+          if (data.category) {
+            const related = await atlasApi.getProducts({
+              category: data.category,
+              limit: 6,
+            });
+            // Filter out the current product
+            setRelatedProducts(
+              (related.products || []).filter((p) => p.id !== data.id)
+            );
+          }
         }
+
+        setMainImageIndex(0);
+        setSelectedColor(null);
+        setSelectedSize(null);
+        setQuantity(1);
       } catch (error) {
         console.error('Error fetching product:', error);
       } finally {
@@ -170,7 +133,7 @@ export default function ProductDetailPage() {
       productId: product.id,
       name: product.name,
       slug: product.slug,
-      price: product.price,
+      price: product.priceEur,
       compareAtPrice: product.compareAtPrice ?? undefined,
       image: images[0] || '',
       quantity,
@@ -243,7 +206,7 @@ export default function ProductDetailPage() {
           </button>
           <ChevronRight className="size-3.5 shrink-0" />
           <button
-            onClick={() => navigateTo({ page: 'products', category: product.category.slug })}
+            onClick={() => navigateTo({ page: 'products', category: product.category })}
             className="hover:text-foreground transition-colors"
           >
             {categoryName}
@@ -284,7 +247,7 @@ export default function ProductDetailPage() {
                   -{discount}%
                 </Badge>
               )}
-              {product.newArrival && (
+              {isNewArrival && (
                 <Badge className="absolute top-3 left-3 bg-amber-700 text-white border-0 ml-16">
                   New
                 </Badge>
@@ -335,7 +298,7 @@ export default function ProductDetailPage() {
                   <Star
                     key={star}
                     className={`size-4 ${
-                      star <= Math.round(product.rating)
+                      star <= Math.round(rating)
                         ? 'fill-amber-400 text-amber-400'
                         : 'fill-neutral-200 text-neutral-200'
                     }`}
@@ -343,16 +306,16 @@ export default function ProductDetailPage() {
                 ))}
               </div>
               <span className="text-sm text-neutral-500">
-                {product.rating.toFixed(1)} ({product.reviewCount} {t('reviews')})
+                {rating.toFixed(1)} ({reviewCount} {t('reviews')})
               </span>
             </div>
 
             {/* Price */}
             <div className="flex items-baseline gap-3">
               <span className="text-2xl font-bold text-neutral-900">
-                {formatPrice(product.price, language)}
+                {formatPrice(product.priceEur, language)}
               </span>
-              {product.compareAtPrice && product.compareAtPrice > product.price && (
+              {product.compareAtPrice && product.compareAtPrice > product.priceEur && (
                 <>
                   <span className="text-lg text-neutral-400 line-through">
                     {formatPrice(product.compareAtPrice, language)}
@@ -540,7 +503,7 @@ export default function ProductDetailPage() {
                 value="reviews"
                 className="rounded-none border-b-2 border-transparent data-[state=active]:border-neutral-900 data-[state=active]:shadow-none px-6 py-3"
               >
-                {t('reviews')} ({product.reviewCount})
+                {t('reviews')} ({reviewCount})
               </TabsTrigger>
             </TabsList>
 
@@ -552,28 +515,30 @@ export default function ProductDetailPage() {
 
             <TabsContent value="specifications" className="mt-6">
               <div className="grid sm:grid-cols-2 gap-4">
-                {product.material && (
+                {material && (
                   <div className="flex justify-between py-3 border-b border-neutral-100">
                     <span className="text-sm text-neutral-500">{t('material')}</span>
                     <span className="text-sm font-medium text-neutral-900">
-                      {getLocalizedText(product.material, language)}
+                      {getLocalizedText(material, language)}
                     </span>
                   </div>
                 )}
-                <div className="flex justify-between py-3 border-b border-neutral-100">
-                  <span className="text-sm text-neutral-500">{t('sku')}</span>
-                  <span className="text-sm font-medium text-neutral-900">{product.sku}</span>
-                </div>
+                {sku && (
+                  <div className="flex justify-between py-3 border-b border-neutral-100">
+                    <span className="text-sm text-neutral-500">{t('sku')}</span>
+                    <span className="text-sm font-medium text-neutral-900">{sku}</span>
+                  </div>
+                )}
                 <div className="flex justify-between py-3 border-b border-neutral-100">
                   <span className="text-sm text-neutral-500">{t('gender')}</span>
                   <span className="text-sm font-medium text-neutral-900 capitalize">
-                    {t(product.gender as keyof ReturnType<typeof getTranslation>)}
+                    {t(gender as keyof ReturnType<typeof getTranslation>)}
                   </span>
                 </div>
                 <div className="flex justify-between py-3 border-b border-neutral-100">
                   <span className="text-sm text-neutral-500">{t('price')}</span>
                   <span className="text-sm font-medium text-neutral-900">
-                    {formatPrice(product.price, language)}
+                    {formatPrice(product.priceEur, language)}
                   </span>
                 </div>
                 {product.compareAtPrice && (
@@ -581,6 +546,14 @@ export default function ProductDetailPage() {
                     <span className="text-sm text-neutral-500">{t('compareAt')}</span>
                     <span className="text-sm font-medium text-neutral-400 line-through">
                       {formatPrice(product.compareAtPrice, language)}
+                    </span>
+                  </div>
+                )}
+                {stock > 0 && (
+                  <div className="flex justify-between py-3 border-b border-neutral-100">
+                    <span className="text-sm text-neutral-500">{t('inStock')}</span>
+                    <span className="text-sm font-medium text-green-600">
+                      {stock} {t('inStock').toLowerCase()}
                     </span>
                   </div>
                 )}
@@ -594,7 +567,7 @@ export default function ProductDetailPage() {
                     <Star
                       key={star}
                       className={`size-6 ${
-                        star <= Math.round(product.rating)
+                        star <= Math.round(rating)
                           ? 'fill-amber-400 text-amber-400'
                           : 'fill-neutral-200 text-neutral-200'
                       }`}
@@ -602,10 +575,10 @@ export default function ProductDetailPage() {
                   ))}
                 </div>
                 <p className="text-2xl font-bold text-neutral-900 mb-1">
-                  {product.rating.toFixed(1)}
+                  {rating.toFixed(1)}
                 </p>
                 <p className="text-sm text-neutral-500">
-                  {product.reviewCount} {t('reviews')}
+                  {reviewCount} {t('reviews')}
                 </p>
               </div>
             </TabsContent>

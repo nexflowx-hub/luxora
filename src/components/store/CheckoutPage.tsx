@@ -13,13 +13,10 @@ import {
   ChevronRight,
   ShoppingBag,
   Lock,
-  CreditCard,
   ShieldCheck,
   Loader2,
   Tag,
-  Minus,
-  Plus,
-  Trash2,
+  CreditCard,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -94,9 +91,6 @@ const loc: Record<string, Record<string, string>> = {
     paymentMethod: 'Método de Pagamento',
     placeOrder: 'Finalizar Pedido',
     processing: 'A processar...',
-    cardNumber: 'Número do Cartão',
-    expiry: 'Validade',
-    cvc: 'CVC',
     securePayment: 'Pagamento Seguro',
     yourInfo: 'As suas informações',
     emailRequired: 'Email é obrigatório',
@@ -109,11 +103,12 @@ const loc: Record<string, Record<string, string>> = {
     postalCodeRequired: 'Código postal é obrigatório',
     couponPlaceholder: 'Código de cupão',
     apply: 'Aplicar',
-    orderPlaced: 'Pedido realizado com sucesso!',
+    orderPlaced: 'A redirecionar para o pagamento...',
     orderFailed: 'Erro ao processar o pedido. Tente novamente.',
     emptyCart: 'O seu carrinho está vazio',
     addItems: 'Adicione itens ao carrinho antes de finalizar.',
     cartEmpty: 'Carrinho Vazio',
+    redirecting: 'A redirecionar para a plataforma de pagamento...',
   },
   en: {
     contactInfo: 'Contact Information',
@@ -121,9 +116,6 @@ const loc: Record<string, Record<string, string>> = {
     paymentMethod: 'Payment Method',
     placeOrder: 'Place Order',
     processing: 'Processing...',
-    cardNumber: 'Card Number',
-    expiry: 'Expiry',
-    cvc: 'CVC',
     securePayment: 'Secure Payment',
     yourInfo: 'Your Information',
     emailRequired: 'Email is required',
@@ -136,11 +128,12 @@ const loc: Record<string, Record<string, string>> = {
     postalCodeRequired: 'Postal code is required',
     couponPlaceholder: 'Coupon code',
     apply: 'Apply',
-    orderPlaced: 'Order placed successfully!',
+    orderPlaced: 'Redirecting to payment...',
     orderFailed: 'Error processing order. Please try again.',
     emptyCart: 'Your cart is empty',
     addItems: 'Add items to your cart before checking out.',
     cartEmpty: 'Empty Cart',
+    redirecting: 'Redirecting to payment platform...',
   },
   es: {
     contactInfo: 'Información de Contacto',
@@ -148,9 +141,6 @@ const loc: Record<string, Record<string, string>> = {
     paymentMethod: 'Método de Pago',
     placeOrder: 'Realizar Pedido',
     processing: 'Procesando...',
-    cardNumber: 'Número de Tarjeta',
-    expiry: 'Caducidad',
-    cvc: 'CVC',
     securePayment: 'Pago Seguro',
     yourInfo: 'Su Información',
     emailRequired: 'El correo electrónico es obligatorio',
@@ -163,11 +153,12 @@ const loc: Record<string, Record<string, string>> = {
     postalCodeRequired: 'El código postal es obligatorio',
     couponPlaceholder: 'Código de cupón',
     apply: 'Aplicar',
-    orderPlaced: '¡Pedido realizado con éxito!',
+    orderPlaced: 'Redirigiendo al pago...',
     orderFailed: 'Error al procesar el pedido. Inténtelo de nuevo.',
     emptyCart: 'Tu carrito está vacío',
     addItems: 'Añade artículos a tu carrito antes de finalizar.',
     cartEmpty: 'Carrito Vacío',
+    redirecting: 'Redirigiendo a la plataforma de pago...',
   },
   fr: {
     contactInfo: 'Informations de Contact',
@@ -175,9 +166,6 @@ const loc: Record<string, Record<string, string>> = {
     paymentMethod: 'Mode de Paiement',
     placeOrder: 'Confirmer la Commande',
     processing: 'En cours...',
-    cardNumber: 'Numéro de Carte',
-    expiry: 'Expiration',
-    cvc: 'CVC',
     securePayment: 'Paiement Sécurisé',
     yourInfo: 'Vos Informations',
     emailRequired: "L'e-mail est obligatoire",
@@ -190,11 +178,12 @@ const loc: Record<string, Record<string, string>> = {
     postalCodeRequired: 'Le code postal est obligatoire',
     couponPlaceholder: 'Code promo',
     apply: 'Appliquer',
-    orderPlaced: 'Commande confirmée avec succès !',
+    orderPlaced: 'Redirection vers le paiement...',
     orderFailed: 'Erreur lors du traitement. Veuillez réessayer.',
     emptyCart: 'Votre panier est vide',
     addItems: 'Ajoutez des articles à votre panier avant de commander.',
     cartEmpty: 'Panier Vide',
+    redirecting: 'Redirection vers la plateforme de paiement...',
   },
 };
 
@@ -206,8 +195,6 @@ export default function CheckoutPage() {
     cartItems,
     cartTotal,
     navigateTo,
-    removeFromCart,
-    updateCartQuantity,
     clearCart,
   } = useStore();
   const t = getTranslation(language);
@@ -253,36 +240,33 @@ export default function CheckoutPage() {
 
     setIsSubmitting(true);
     try {
-      // Get or generate sessionId for anonymous carts
-      let sessionId = '';
-      if (typeof window !== 'undefined') {
-        sessionId = localStorage.getItem('luxora-session-id') || '';
-        if (!sessionId) {
-          sessionId = `session-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-          localStorage.setItem('luxora-session-id', sessionId);
-        }
-      }
+      // Build checkout items from cart
+      const items = cartItems.map((item) => ({
+        productId: item.productId,
+        quantity: item.quantity,
+      }));
 
       const response = await fetch('/api/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          sessionId,
-          email: values.email,
-          phone: values.phone || undefined,
-          firstName: values.firstName,
-          lastName: values.lastName,
-          address: values.address,
-          city: values.city,
-          country: values.country,
-          postalCode: values.postalCode,
+          items,
+          customerEmail: values.email,
+          customerName: `${values.firstName} ${values.lastName}`,
         }),
       });
 
       if (response.ok) {
-        toast.success(l.orderPlaced);
-        clearCart();
-        navigateTo({ page: 'order-confirmation' });
+        const data = await response.json();
+
+        if (data.checkoutUrl) {
+          // Redirect to Atlas checkout page
+          toast.success(l.orderPlaced);
+          clearCart();
+          window.location.href = data.checkoutUrl;
+        } else {
+          toast.error(l.orderFailed);
+        }
       } else {
         const data = await response.json();
         toast.error(data.error || l.orderFailed);
@@ -567,14 +551,12 @@ export default function CheckoutPage() {
                       </CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-4">
-                      {/* TODO: Replace with Stripe Elements
-                          In production, use: import { loadStripe } from '@stripe/stripe-js'
-                          And create a PaymentElement instead of these mock inputs */}
-                      <div className="rounded-lg border border-neutral-200 p-4 space-y-4">
-                        <div className="flex items-center gap-2 mb-2">
+                      {/* Atlas-hosted payment info */}
+                      <div className="rounded-lg border border-neutral-200 p-4 space-y-3">
+                        <div className="flex items-center gap-2">
                           <CreditCard className="size-5 text-neutral-600" />
                           <span className="text-sm font-medium text-neutral-900">
-                            Credit / Debit Card
+                            {l.securePayment}
                           </span>
                           <div className="ml-auto flex gap-1.5">
                             <Badge
@@ -591,53 +573,9 @@ export default function CheckoutPage() {
                             </Badge>
                           </div>
                         </div>
-
-                        {/* Card Number - Mock Input */}
-                        <div>
-                          <label className="text-xs text-neutral-500 mb-1 block">
-                            {l.cardNumber}
-                          </label>
-                          {/* TODO: Replace with Stripe Elements
-                              In production, use: import { loadStripe } from '@stripe/stripe-js'
-                              And create a PaymentElement instead of these mock inputs */}
-                          <Input
-                            placeholder="4242 4242 4242 4242"
-                            maxLength={19}
-                            className="font-mono"
-                          />
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-3">
-                          {/* Expiry - Mock Input */}
-                          <div>
-                            <label className="text-xs text-neutral-500 mb-1 block">
-                              {l.expiry}
-                            </label>
-                            {/* TODO: Replace with Stripe Elements
-                                In production, use: import { loadStripe } from '@stripe/stripe-js'
-                                And create a PaymentElement instead of these mock inputs */}
-                            <Input
-                              placeholder="MM/YY"
-                              maxLength={5}
-                              className="font-mono"
-                            />
-                          </div>
-
-                          {/* CVC - Mock Input */}
-                          <div>
-                            <label className="text-xs text-neutral-500 mb-1 block">
-                              {l.cvc}
-                            </label>
-                            {/* TODO: Replace with Stripe Elements
-                                In production, use: import { loadStripe } from '@stripe/stripe-js'
-                                And create a PaymentElement instead of these mock inputs */}
-                            <Input
-                              placeholder="123"
-                              maxLength={4}
-                              className="font-mono"
-                            />
-                          </div>
-                        </div>
+                        <p className="text-xs text-neutral-500">
+                          {l.redirecting}
+                        </p>
                       </div>
 
                       {/* Secure payment badge */}

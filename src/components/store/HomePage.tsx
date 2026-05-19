@@ -19,33 +19,9 @@ import {
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import ProductCard from './ProductCard';
+import { atlasApi, type AtlasProduct, type AtlasCategory } from '@/lib/atlas';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
-
-interface ProductData {
-  id: string;
-  name: string;
-  slug: string;
-  price: number;
-  compareAtPrice?: number;
-  images: string;
-  gender: string;
-  featured?: boolean;
-  bestSeller?: boolean;
-  newArrival?: boolean;
-  rating: number;
-  reviewCount: number;
-  colors?: string;
-}
-
-interface CategoryData {
-  id: string;
-  name: string;
-  slug: string;
-  description?: string;
-  image?: string;
-  productCount: number;
-}
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -140,10 +116,10 @@ export default function HomePage() {
   const { language, navigateTo } = useStore();
   const t = getTranslation(language);
 
-  const [featuredProducts, setFeaturedProducts] = useState<ProductData[]>([]);
-  const [bestSellerProducts, setBestSellerProducts] = useState<ProductData[]>([]);
-  const [newArrivalProducts, setNewArrivalProducts] = useState<ProductData[]>([]);
-  const [categories, setCategories] = useState<CategoryData[]>([]);
+  const [featuredProducts, setFeaturedProducts] = useState<AtlasProduct[]>([]);
+  const [bestSellerProducts, setBestSellerProducts] = useState<AtlasProduct[]>([]);
+  const [newArrivalProducts, setNewArrivalProducts] = useState<AtlasProduct[]>([]);
+  const [categories, setCategories] = useState<AtlasCategory[]>([]);
 
   const [loadingFeatured, setLoadingFeatured] = useState(true);
   const [loadingBestSellers, setLoadingBestSellers] = useState(true);
@@ -154,13 +130,10 @@ export default function HomePage() {
 
   const fetchFeatured = useCallback(async () => {
     try {
-      const res = await fetch('/api/products?featured=true&limit=8');
-      if (res.ok) {
-        const data = await res.json();
-        setFeaturedProducts(data.products || []);
-      }
+      const data = await atlasApi.getProducts({ tag: 'destaque', limit: 8 });
+      setFeaturedProducts(data.products || []);
     } catch {
-      // silently fail
+      // silently fail — already returns empty from atlasApi
     } finally {
       setLoadingFeatured(false);
     }
@@ -168,11 +141,8 @@ export default function HomePage() {
 
   const fetchBestSellers = useCallback(async () => {
     try {
-      const res = await fetch('/api/products?bestSeller=true&limit=8');
-      if (res.ok) {
-        const data = await res.json();
-        setBestSellerProducts(data.products || []);
-      }
+      const data = await atlasApi.getProducts({ tag: 'best-seller', limit: 8 });
+      setBestSellerProducts(data.products || []);
     } catch {
       // silently fail
     } finally {
@@ -182,11 +152,8 @@ export default function HomePage() {
 
   const fetchNewArrivals = useCallback(async () => {
     try {
-      const res = await fetch('/api/products?newArrival=true&limit=8');
-      if (res.ok) {
-        const data = await res.json();
-        setNewArrivalProducts(data.products || []);
-      }
+      const data = await atlasApi.getProducts({ tag: 'new-arrival', limit: 8 });
+      setNewArrivalProducts(data.products || []);
     } catch {
       // silently fail
     } finally {
@@ -196,11 +163,8 @@ export default function HomePage() {
 
   const fetchCategories = useCallback(async () => {
     try {
-      const res = await fetch('/api/categories');
-      if (res.ok) {
-        const data = await res.json();
-        setCategories(data.categories || []);
-      }
+      const data = await atlasApi.getCategories();
+      setCategories(data.categories || []);
     } catch {
       // silently fail
     } finally {
@@ -494,7 +458,7 @@ export default function HomePage() {
                         {getLocalizedName(category.name, language)}
                       </h3>
                       <p className="text-neutral-300 text-xs mt-0.5">
-                        {category.productCount} {language === 'pt' ? 'produtos' : language === 'en' ? 'products' : language === 'es' ? 'productos' : 'produits'}
+                        {language === 'pt' ? 'Explorar' : language === 'en' ? 'Explore' : language === 'es' ? 'Explorar' : 'Explorer'}
                       </p>
                     </div>
                   </div>

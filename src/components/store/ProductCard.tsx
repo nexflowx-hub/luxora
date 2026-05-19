@@ -6,6 +6,7 @@ import { formatPrice, calculateDiscount } from '@/lib/currencies';
 import { Badge } from '@/components/ui/badge';
 import { Star, Heart } from 'lucide-react';
 import { useState } from 'react';
+import type { AtlasProduct } from '@/lib/atlas';
 
 const getLocalizedText = (jsonStr: string, lang: string): string => {
   try {
@@ -16,24 +17,60 @@ const getLocalizedText = (jsonStr: string, lang: string): string => {
   }
 };
 
-interface ProductCardProps {
-  product: {
-    id: string;
+// Map AtlasProduct to the shape the component expects internally
+interface ProductCardMapped {
+  id: string;
+  name: string;
+  slug: string;
+  price: number;
+  compareAtPrice?: number | null;
+  images: string[];        // already an array from Atlas
+  rating: number;
+  reviewCount: number;
+  gender: string;
+  featured?: boolean;
+  bestSeller?: boolean;
+  newArrival?: boolean;
+  category?: {
     name: string;
     slug: string;
-    price: number;
-    compareAtPrice?: number | null;
-    images: string;
-    rating: number;
-    reviewCount: number;
-    gender: string;
-    featured?: boolean;
-    bestSeller?: boolean;
-    newArrival?: boolean;
-    category?: {
-      name: string;
-      slug: string;
+  };
+}
+
+interface ProductCardProps {
+  product: AtlasProduct | ProductCardMapped;
+}
+
+/** Normalise an AtlasProduct into the flat shape used by the card UI */
+function mapProduct(p: AtlasProduct | ProductCardMapped): ProductCardMapped {
+  // If it already looks mapped (images is already an array and priceEur doesn't exist)
+  if ('priceEur' in p) {
+    const ap = p as AtlasProduct;
+    const tags = ap.metadata?.tags ?? [];
+    return {
+      id: ap.id,
+      name: ap.name,
+      slug: ap.slug,
+      price: ap.priceEur,
+      compareAtPrice: ap.compareAtPrice ?? null,
+      images: ap.images ?? [],
+      rating: ap.metadata?.rating ?? 0,
+      reviewCount: ap.metadata?.reviewCount ?? 0,
+      gender: ap.gender ?? 'unisex',
+      featured: ap.metadata?.featured ?? tags.includes('destaque'),
+      bestSeller: ap.metadata?.bestSeller ?? tags.includes('best-seller'),
+      newArrival: ap.metadata?.newArrival ?? tags.includes('new-arrival'),
+      category: ap.category
+        ? { name: ap.category, slug: ap.category }
+        : undefined,
     };
+  }
+
+  // Already mapped — but ensure images is always an array
+  const mp = p as ProductCardMapped;
+  return {
+    ...mp,
+    images: Array.isArray(mp.images) ? mp.images : [],
   };
 }
 
@@ -43,32 +80,26 @@ export default function ProductCard({ product }: ProductCardProps) {
   const [isWishlisted, setIsWishlisted] = useState(false);
   const [imageError, setImageError] = useState(false);
 
-  const images = (() => {
-    try {
-      return JSON.parse(product.images);
-    } catch {
-      return [product.images];
-    }
-  })();
+  const p = mapProduct(product);
 
-  const mainImage = images[0] || '';
-  const displayName = getLocalizedText(product.name, language);
-  const discount = product.compareAtPrice
-    ? calculateDiscount(product.price, product.compareAtPrice)
+  const mainImage = p.images[0] || '';
+  const displayName = getLocalizedText(p.name, language);
+  const discount = p.compareAtPrice
+    ? calculateDiscount(p.price, p.compareAtPrice)
     : 0;
 
   const handleClick = () => {
-    navigateTo({ page: 'product-detail', productSlug: product.slug });
+    navigateTo({ page: 'product-detail', productSlug: p.slug });
   };
 
   const handleQuickAdd = (e: React.MouseEvent) => {
     e.stopPropagation();
     addToCart({
-      productId: product.id,
-      name: product.name,
-      slug: product.slug,
-      price: product.price,
-      compareAtPrice: product.compareAtPrice ?? undefined,
+      productId: p.id,
+      name: p.name,
+      slug: p.slug,
+      price: p.price,
+      compareAtPrice: p.compareAtPrice ?? undefined,
       image: mainImage,
       quantity: 1,
     });
@@ -108,12 +139,12 @@ export default function ProductCard({ product }: ProductCardProps) {
               -{discount}%
             </Badge>
           )}
-          {product.newArrival && (
+          {p.newArrival && (
             <Badge className="bg-amber-700 text-white border-0 text-[10px] px-1.5 py-0">
               New
             </Badge>
           )}
-          {product.bestSeller && (
+          {p.bestSeller && (
             <Badge className="bg-neutral-900 text-white border-0 text-[10px] px-1.5 py-0">
               Best Seller
             </Badge>
@@ -145,9 +176,9 @@ export default function ProductCard({ product }: ProductCardProps) {
       {/* Info */}
       <div className="p-3 space-y-1">
         {/* Category */}
-        {product.category && (
+        {p.category && (
           <p className="text-[10px] uppercase tracking-wider text-neutral-400">
-            {getLocalizedText(product.category.name, language)}
+            {getLocalizedText(p.category.name, language)}
           </p>
         )}
 
@@ -163,24 +194,24 @@ export default function ProductCard({ product }: ProductCardProps) {
               <Star
                 key={star}
                 className={`size-3 ${
-                  star <= Math.round(product.rating)
+                  star <= Math.round(p.rating)
                     ? 'fill-amber-400 text-amber-400'
                     : 'fill-neutral-200 text-neutral-200'
                 }`}
               />
             ))}
           </div>
-          <span className="text-[10px] text-neutral-400">({product.reviewCount})</span>
+          <span className="text-[10px] text-neutral-400">({p.reviewCount})</span>
         </div>
 
         {/* Price */}
         <div className="flex items-center gap-2">
           <span className="text-sm font-semibold text-neutral-900">
-            {formatPrice(product.price, language)}
+            {formatPrice(p.price, language)}
           </span>
-          {product.compareAtPrice && product.compareAtPrice > product.price && (
+          {p.compareAtPrice && p.compareAtPrice > p.price && (
             <span className="text-xs text-neutral-400 line-through">
-              {formatPrice(product.compareAtPrice, language)}
+              {formatPrice(p.compareAtPrice, language)}
             </span>
           )}
         </div>

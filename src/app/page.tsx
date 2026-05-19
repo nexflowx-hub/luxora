@@ -16,6 +16,7 @@ const PrivacyPage = lazy(() => import('@/components/store/PrivacyPage'));
 const ReturnsPage = lazy(() => import('@/components/store/ReturnsPage'));
 const FAQPage = lazy(() => import('@/components/store/FAQPage'));
 const OrderConfirmationPage = lazy(() => import('@/components/store/OrderConfirmationPage'));
+const OrderSuccessPage = lazy(() => import('@/components/store/OrderSuccessPage'));
 
 import Header from '@/components/store/Header';
 import Footer from '@/components/store/Footer';
@@ -56,6 +57,7 @@ function PageContent({ page }: { page: PageName }) {
           {page === 'returns' && <ReturnsPage />}
           {page === 'faq' && <FAQPage />}
           {page === 'order-confirmation' && <OrderConfirmationPage />}
+          {page === 'order-success' && <OrderSuccessPage />}
           {page === 'cart' && <CheckoutPage />}
         </motion.div>
       </AnimatePresence>
@@ -102,6 +104,18 @@ export default function Home() {
       window.history.replaceState(null, '', `#${newHash}`);
     }
   }, [currentPage]);
+
+  // Handle session_id in URL for order-success page (Atlas redirect)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const sessionId = params.get('session_id');
+    if (sessionId) {
+      // Navigate to order-success page if we have a session_id
+      useStore.getState().navigateTo({ page: 'order-success' });
+      // Clean up URL
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+  }, []);
 
   return (
     <div className="min-h-screen flex flex-col bg-background">

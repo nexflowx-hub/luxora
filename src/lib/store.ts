@@ -18,7 +18,8 @@ export type PageName =
   | 'privacy'
   | 'returns'
   | 'faq'
-  | 'order-confirmation';
+  | 'order-confirmation'
+  | 'order-success';
 
 export interface CartItemState {
   id: string;

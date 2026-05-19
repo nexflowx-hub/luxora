@@ -3,7 +3,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useStore } from '@/lib/store';
 import { getTranslation } from '@/lib/i18n';
-import { formatPrice } from '@/lib/currencies';
 import { motion } from 'framer-motion';
 import {
   ChevronRight,
@@ -15,7 +14,6 @@ import {
   Search,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Separator } from '@/components/ui/separator';
 import {
@@ -33,6 +31,7 @@ import {
   SheetTrigger,
 } from '@/components/ui/sheet';
 import ProductCard from './ProductCard';
+import { atlasApi, type AtlasProduct } from '@/lib/atlas';
 
 // ─── Helper ────────────────────────────────────────────────────────────────
 
@@ -58,27 +57,6 @@ const categoryKeyMap: Record<string, string> = {
 };
 
 // ─── Types ─────────────────────────────────────────────────────────────────
-
-interface ProductData {
-  id: string;
-  name: string;
-  slug: string;
-  price: number;
-  compareAtPrice: number | null;
-  images: string;
-  rating: number;
-  reviewCount: number;
-  gender: string;
-  featured: boolean;
-  bestSeller: boolean;
-  newArrival: boolean;
-  category: {
-    id: string;
-    name: string;
-    slug: string;
-    image: string | null;
-  };
-}
 
 interface PaginationData {
   page: number;
@@ -210,7 +188,7 @@ export default function ProductListPage() {
   } = useStore();
   const t = getTranslation(language);
 
-  const [products, setProducts] = useState<ProductData[]>([]);
+  const [products, setProducts] = useState<AtlasProduct[]>([]);
   const [pagination, setPagination] = useState<PaginationData>({
     page: 1,
     limit: 12,
@@ -238,30 +216,31 @@ export default function ProductListPage() {
     return t('allProducts');
   };
 
-  // Fetch products
+  // Fetch products from Atlas API
   const fetchProducts = useCallback(async () => {
     setIsLoading(true);
     try {
-      const params = new URLSearchParams();
-      if (currentCategory && !['new-arrivals', 'best-sellers', 'sale'].includes(currentCategory)) {
-        params.set('category', currentCategory);
-      }
-      if (currentCategory === 'new-arrivals') params.set('newArrival', 'true');
-      if (currentCategory === 'best-sellers') params.set('bestSeller', 'true');
-      if (selectedGender) params.set('gender', selectedGender);
-      if (sortBy) params.set('sort', sortBy);
-      if (searchQuery) params.set('search', searchQuery);
-      params.set('page', page.toString());
-      params.set('limit', '12');
+      // Build Atlas API params
+      const params: Record<string, string | number> = {
+        page,
+        limit: 12,
+      };
 
-      const response = await fetch(`/api/products?${params.toString()}`);
-      if (response.ok) {
-        const data = await response.json();
-        setProducts(data.products || []);
-        setPagination(data.pagination || { page: 1, limit: 12, total: 0, totalPages: 0 });
+      if (currentCategory && !['new-arrivals', 'best-sellers', 'sale'].includes(currentCategory)) {
+        params.category = currentCategory;
       }
+      if (currentCategory === 'new-arrivals') params.tag = 'new-arrival';
+      if (currentCategory === 'best-sellers') params.tag = 'best-seller';
+      if (selectedGender) params.gender = selectedGender;
+      if (sortBy) params.sort = sortBy;
+      if (searchQuery) params.search = searchQuery;
+
+      const data = await atlasApi.getProducts(params);
+      setProducts(data.products || []);
+      setPagination(data.pagination || { page: 1, limit: 12, total: 0, totalPages: 0 });
     } catch (error) {
       console.error('Error fetching products:', error);
+      setProducts([]);
     } finally {
       setIsLoading(false);
     }
